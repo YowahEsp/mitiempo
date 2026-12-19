@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>M¡❄️☀️t¡3mp○</title>
+<meta name="theme-color" content="#5ec8ff">
+<meta name="description" content="El tiempo donde estás, de un vistazo.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='24' r='12' fill='%23ffb454'/%3E%3Cpath d='M18 52h28a10 10 0 0 0 0-20 14 14 0 0 0-27-3 11 11 0 0 0-1 23z' fill='%23eef3fb' stroke='%230c1322' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#5ec8ff; --ink:#0c1322; --ink-2:#2b3a52;
+  --card:rgba(255,255,255,.34); --card-line:rgba(12,19,34,.16);
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-tap-highlight-color:transparent}
+.app{max-width:460px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;
+  padding:calc(10px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));gap:12px}
+
+/* cabecera */
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand{font-weight:800;font-size:15px;letter-spacing:.3px}
+.upd{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.btn{border:2px solid var(--ink);background:transparent;color:var(--ink);border-radius:999px;
+  width:38px;height:38px;font-size:18px;font-weight:800;cursor:pointer;display:grid;place-items:center}
+.btn:active{transform:scale(.94)}
+.btn.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* titular */
+.hero{text-align:center;padding:6px 0 2px}
+.hero .s{font-size:21px;font-weight:600}
+.hero .place{font-size:clamp(30px,10vw,44px);font-weight:900;letter-spacing:.5px;line-height:1.1;margin:4px 0;
+  overflow-wrap:anywhere}
+.hero .verdict{font-size:clamp(52px,19vw,92px);font-weight:900;line-height:1.08;letter-spacing:1px;margin-top:12px}
+body.ready{transition:background-color .6s ease}
+.hero .verdict.long{font-size:clamp(40px,13.5vw,66px)}
+.hero .verdict.xl{font-size:clamp(34px,11vw,54px)}
+.notice{font-size:13px;font-weight:600;text-align:center;background:var(--card);border:1px solid var(--card-line);
+  border-radius:12px;padding:6px 10px}
+
+/* temperaturas */
+.temps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);border:1px solid var(--card-line);border-radius:18px;padding:10px 12px;text-align:center}
+.tile .k{font-size:15px;font-weight:700}
+.tile .v{font-size:46px;font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+.tile.main{border:2px solid var(--ink)}
+
+/* cielo */
+.sky{background:var(--card);border:1px solid var(--card-line);border-radius:18px;padding:12px 14px;
+  display:flex;align-items:center;gap:12px}
+.sky .txt{flex:1;min-width:0}
+.sky .k{font-size:19px;font-weight:700}
+.sky .v{font-size:clamp(24px,8vw,32px);font-weight:900;line-height:1.1;margin-top:2px;overflow-wrap:anywhere}
+.sky .ico{width:96px;height:96px;flex:0 0 96px;border-radius:16px;background:#0c1322;display:grid;place-items:center}
+.sky .ico svg{width:80px;height:80px}
+
+/* datos */
+.rows{background:var(--card);border:1px solid var(--card-line);border-radius:18px;padding:4px 14px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 0;font-size:16px}
+.row+.row{border-top:1px solid var(--card-line)}
+.row .k{font-weight:600}
+.row .v{font-weight:800;text-align:right}
+.row .v small{font-weight:600;font-size:13px;color:var(--ink-2)}
+
+/* consejo */
+.advice{background:var(--ink);color:var(--bg);border-radius:18px;padding:14px;display:flex;align-items:center;
+  justify-content:center;gap:10px;font-size:clamp(18px,5.6vw,22px);font-weight:900;text-align:center;
+}
+body.ready .advice{transition:color .6s ease}
+.advice svg{width:30px;height:30px;flex:0 0 30px}
+
+.foot{margin-top:auto;font-size:11px;color:var(--ink-2);text-align:center;line-height:1.5}
+.foot a{color:inherit}
+.loading{flex:1;display:grid;place-items:center;text-align:center;font-size:17px;font-weight:700;gap:10px}
+.err{background:#fff;border:2px solid var(--ink);border-radius:14px;padding:12px;font-size:15px;font-weight:600;text-align:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <div class="brand">M¡❄️☀️t¡3mp○</div>
+      <div class="upd" id="upd">&nbsp;</div>
+    </div>
+    <button class="btn" id="refresh" aria-label="Actualizar">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+    </button>
+  </header>
+
+  <div class="loading" id="loading">Buscando dónde estás…</div>
+
+  <main id="main" hidden style="display:flex;flex-direction:column;gap:12px">
+    <div class="notice" id="notice" hidden></div>
+    <section class="hero">
+      <div class="s">Ahora mismo en</div>
+      <div class="place" id="place">—</div>
+      <div class="s" id="link">hace</div>
+      <div class="verdict" id="verdict">—</div>
+    </section>
+
+    <section class="temps">
+      <div class="tile main"><div class="k">Sensación térmica</div><div class="v" id="feels">—</div></div>
+      <div class="tile"><div class="k">Temperatura</div><div class="v" id="temp">—</div></div>
+    </section>
+
+    <section class="sky">
+      <div class="txt">
+        <div class="k" id="period">El día está</div>
+        <div class="v" id="skyTxt">—</div>
+      </div>
+      <div class="ico" id="skyIco" aria-hidden="true"></div>
+    </section>
+
+    <section class="rows">
+      <div class="row"><span class="k" id="dawnK">Amaneció</span><span class="v" id="dawnV">—</span></div>
+      <div class="row"><span class="k">Lluvia (próx. 12 h)</span><span class="v" id="rainP">—</span></div>
+      <div class="row"><span class="k" id="rainWhenK">Lloverá</span><span class="v" id="rainWhen">—</span></div>
+      <div class="row" id="rainInRow"><span class="k">Dentro de</span><span class="v" id="rainIn">—</span></div>
+    </section>
+
+    <section class="advice" id="advice"></section>
+  </main>
+
+  <footer class="foot">
+    Previsión: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0) ·
+    Lugar: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">colaboradores de OpenStreetMap</a>
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   CONFIGURACIÓN
+   ===================================================================== */
+const FALLBACK = { lat:40.4168, lon:-3.7038, name:'MADRID' };   // Puerta del Sol
+const RAIN_YES = 40;          // % a partir del cual "Hay que coger paraguas"
+const RAIN_MAYBE = 20;        // % a partir del cual "por si acaso"
+const RAIN_HOURS = 12;        // horizonte para la lluvia
+const REFRESH_MS = 15*60*1000;
+const MOVE_KM = 1;            // nuevo nombre de lugar solo si te mueves más de esto
+const DAWN_END_H = 9;         // "Amanece" hasta las 9:00, luego "Amaneció"
+const AFTERNOON_H = 15;       // desde las 15:00 "La tarde está"
+
+/* Escala heredada de El_Tiempo_en_puntos_de_Madrid (sensación térmica) */
+function thermal(f){
+  if(f<0)   return {t:'MUY FRÍO',    c:'#4f7cff', link:'hace'};
+  if(f<10)  return {t:'FRÍO',        c:'#5ec8ff', link:'hace'};
+  if(f<15)  return {t:'FRESCO',      c:'#3ddc97', link:'hace'};
+  if(f<24)  return {t:'AGRADABLE',   c:'#8fe388', link:'el tiempo es'};
+  if(f<=30) return {t:'CALOR',       c:'#ffb454', link:'hace'};
+  return          {t:'MUCHO CALOR', c:'#ff6b6b', link:'hace'};
+}
+
+/* Estado del cielo con concordancia: m = el día, f = la tarde / la noche */
+function sky(code){
+  const g=(m,f)=>({m,f:f||m});
+  if(code===0) return g('despejado','despejada');
+  if(code===1) return g('casi despejado','casi despejada');
+  if(code===2) return g('con nubes y claros');
+  if(code===3) return g('nublado','nublada');
+  if(code===45||code===48) return g('con niebla');
+  if(code>=51&&code<=55) return g('con llovizna');
+  if(code===56||code===57) return g('con llovizna helada');
+  if(code>=61&&code<=65) return g('lluvioso','lluviosa');
+  if(code===66||code===67) return g('con lluvia helada');
+  if((code>=71&&code<=75)||code===77) return g('con nieve');
+  if(code>=80&&code<=82) return g('con chubascos');
+  if(code===85||code===86) return g('con chubascos de nieve');
+  if(code===95) return g('con tormenta');
+  if(code===96||code===99) return g('con tormenta y granizo');
+  return g('variable');
+}
+const isSnow = c => (c>=71&&c<=77)||c===85||c===86;
+const isWet  = c => (c>=51&&c<=67)||(c>=71&&c<=77)||(c>=80&&c<=99);
+
+/* =====================================================================
+   ICONOS (SVG propios)
+   ===================================================================== */
+const SUN = `<circle cx="32" cy="32" r="11" fill="#ffc24b"/><g stroke="#ffc24b" stroke-width="4" stroke-linecap="round">
+<path d="M32 9v6M32 49v6M9 32h6M49 32h6M15.7 15.7l4.2 4.2M44.1 44.1l4.2 4.2M15.7 48.3l4.2-4.2M44.1 19.9l4.2-4.2"/></g>`;
+const MOON = `<path d="M40 12a20 20 0 1 0 12 32A17 17 0 0 1 40 12z" fill="#e9eefc"/>`;
+const CLOUD = (y=0,fill='#eef3fb') => `<path transform="translate(0 ${y})" d="M18 50h30a10 10 0 0 0 1-20 14 14 0 0 0-27-2 11 11 0 0 0-4 22z" fill="${fill}"/>`;
+const SMALLSUN = `<g transform="translate(-6 -8) scale(.75)">${SUN}</g>`;
+const SMALLMOON = `<g transform="translate(-2 -6) scale(.7)">${MOON}</g>`;
+const DROPS = `<g stroke="#5ec8ff" stroke-width="4" stroke-linecap="round"><path d="M24 54l-3 7M34 54l-3 7M44 54l-3 7"/></g>`;
+const FLAKES = `<g fill="#ffffff"><circle cx="22" cy="58" r="3"/><circle cx="33" cy="61" r="3"/><circle cx="44" cy="58" r="3"/></g>`;
+const BOLT = `<path d="M34 46l-8 11h7l-4 9 11-13h-7l4-7z" fill="#ffc24b"/>`;
+const FOG = `<g stroke="#c9d3e6" stroke-width="4" stroke-linecap="round"><path d="M12 40h40M16 48h32M12 56h40"/></g>`;
+function icon(code, day){
+  let b='';
+  if(code===0) b = day?SUN:MOON;
+  else if(code===1||code===2) b = (day?SMALLSUN:SMALLMOON)+CLOUD(4);
+  else if(code===3) b = CLOUD(-2,'#c9d3e6')+CLOUD(4);
+  else if(code===45||code===48) b = CLOUD(-14,'#c9d3e6')+FOG;
+  else if(code>=95) b = CLOUD(-6)+BOLT;
+  else if(isSnow(code)) b = CLOUD(-6)+FLAKES;
+  else if(isWet(code)) b = CLOUD(-6)+DROPS;
+  else b = CLOUD(0);
+  return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${b}</svg>`;
+}
+const UMBRELLA = `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15a13 12 0 0 1 26 0z" fill="currentColor"/><path d="M16 15v10a3 3 0 0 1-6 0"/><path d="M16 3v1"/></svg>`;
+const NO_UMBRELLA = `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="16" cy="16" r="6" fill="currentColor"/><path d="M16 3v3M16 26v3M3 16h3M26 16h3M6.8 6.8l2.1 2.1M23.1 23.1l2.1 2.1M6.8 25.2l2.1-2.1M23.1 8.9l2.1-2.1"/></svg>`;
+
+/* =====================================================================
+   HORA LOCAL DEL LUGAR
+   Todo se calcula en "hora local como si fuera UTC": ms = Date.parse("AAAA-MM-DDTHH:MM"+"Z")
+   ===================================================================== */
+const pad = n => String(n).padStart(2,'0');
+const L = s => Date.parse(s+'Z');                                   // cadena local -> ms
+const localNow = off => Date.now() + off*1000;                       // ahora, en ms locales
+const hhmm = ms => { const d=new Date(ms); return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes()); };
+const dayKey = ms => new Date(ms).toISOString().slice(0,10);
+function tzOffsetSec(tz, date){
+  try{
+    const p = new Intl.DateTimeFormat('en-US',{timeZone:tz,timeZoneName:'longOffset'}).formatToParts(date)
+      .find(x=>x.type==='timeZoneName').value;                       // "GMT+01:00"
+    const m = p.match(/GMT([+-])(\d{2}):?(\d{2})?/);
+    if(!m) return 0;
+    return (m[1]==='-'?-1:1)*(Number(m[2])*3600+Number(m[3]||0)*60);
+  }catch(e){ return null; }
+}
+/* Horario de verano: el desfase actual es mayor que el de invierno de esa zona */
+function isSummerTime(tz, off){
+  const y = new Date().getUTCFullYear();
+  const jan = tzOffsetSec(tz, new Date(Date.UTC(y,0,15))), jul = tzOffsetSec(tz, new Date(Date.UTC(y,6,15)));
+  if(jan==null||jul==null) return off>=7200;                         // reserva: Madrid UTC+2 = verano
+  return jan!==jul && off===Math.max(jan,jul);
+}
+
+/* =====================================================================
+   UBICACIÓN Y NOMBRE DEL LUGAR
+   ===================================================================== */
+const store = {
+  get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+};
+function km(a,b){
+  const R=6371, r=x=>x*Math.PI/180;
+  const dLat=r(b.lat-a.lat), dLon=r(b.lon-a.lon);
+  const h=Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function getPosition(){
+  return new Promise(res=>{
+    if(!('geolocation' in navigator)) return res(null);
+    navigator.geolocation.getCurrentPosition(
+      p=>res({lat:p.coords.latitude, lon:p.coords.longitude}),
+      ()=>res(null),
+      {enableHighAccuracy:false, timeout:15000, maximumAge:5*60*1000});
+  });
+}
+/* Distrito (en Madrid: Tetuán, Chamberí…) y, si no hay, barrio, pueblo o ciudad */
+function pickPlace(a){
+  if(!a) return null;
+  return a.city_district||a.borough||a.suburb||a.town||a.village||a.city||a.municipality||a.county||null;
+}
+async function placeName(pos){
+  const cached = store.get('mt_place');
+  if(cached && km(cached,pos) < MOVE_KM) return cached.name;
+  // Nominatim: solo cuando el usuario abre/actualiza la app y se ha movido; resultado en caché
+  const lat=pos.lat.toFixed(3), lon=pos.lon.toFixed(3);                // ~100 m, suficiente para el distrito
+  const url=`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1&accept-language=es`;
+  try{
+    const r = await fetch(url,{headers:{'Accept':'application/json'}});
+    if(!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    const name = pickPlace(j.address);
+    if(name){ store.set('mt_place',{lat:pos.lat,lon:pos.lon,name}); return name; }
+  }catch(e){}
+  return cached ? cached.name : null;
+}
+
+/* =====================================================================
+   DATOS DEL TIEMPO (Open-Meteo)
+   ===================================================================== */
+async function getWeather(pos){
+  const lat=pos.lat.toFixed(2), lon=pos.lon.toFixed(2);                // ~1 km: privacidad
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+    +`&current=temperature_2m,apparent_temperature,weather_code,is_day,precipitation`
+    +`&hourly=precipitation_probability,precipitation,weather_code,is_day`
+    +`&daily=sunrise,sunset&timezone=auto&past_days=1&forecast_days=2`;
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('Open-Meteo '+r.status);
+  return r.json();
+}
+
+/* =====================================================================
+   LÓGICA DE PANTALLA
+   ===================================================================== */
+function analyse(w, nowMs){
+  const off = w.utc_offset_seconds||0;
+  const now = nowMs ?? localNow(off);
+  const tz = w.timezone||'Europe/Madrid';
+  const summer = isSummerTime(tz, off);
+  const nightH = summer ? 21 : 20;
+  const today = dayKey(now);
+
+  // salida del sol de hoy
+  const di = w.daily.time.indexOf(today);
+  const sunrise = di>=0 ? L(w.daily.sunrise[di]) : null;
+
+  const d = new Date(now), h = d.getUTCHours()+d.getUTCMinutes()/60;
+  const dawnEnd = Date.parse(today+'T'+pad(DAWN_END_H)+':00Z');
+
+  // franja
+  let period, gender;
+  if(sunrise!=null && now < sunrise)        { period='La noche está'; gender='f'; }
+  else if(h >= nightH)                      { period='La noche está'; gender='f'; }
+  else if(h >= AFTERNOON_H)                 { period='La tarde está'; gender='f'; }
+  else                                      { period='El día está';   gender='m'; }
+
+  // hora más cercana a un instante
+  const ht = w.hourly.time.map(L);
+  const nearest = ms => { let b=0,dd=Infinity; ht.forEach((t,i)=>{const x=Math.abs(t-ms); if(x<dd){dd=x;b=i;}}); return b; };
+
+  // amanecer
+  let dawnK='Amaneció', dawnV='—';
+  if(sunrise!=null){
+    const atSun = w.hourly.weather_code[nearest(sunrise)];
+    const dawnSky = c => c===0 ? 'raso' : sky(c).m;                 // amanecer despejado = "raso"
+    if(now < sunrise){ dawnK='Amanecerá'; dawnV=dawnSky(atSun); }
+    else if(now < dawnEnd){ dawnK='Amanece'; dawnV=dawnSky(w.current.weather_code); }
+    else { dawnK='Amaneció'; dawnV=dawnSky(atSun); }
+    dawnK += ` <small>(${hhmm(sunrise)})</small>`;
+  }
+
+  // lluvia: cada valor horario de Open-Meteo resume la hora ANTERIOR (p. ej. 23:00 = de 22 a 23 h)
+  const next=[];
+  ht.forEach((t,i)=>{ if(t>now && t<=now+RAIN_HOURS*3600e3) next.push(i); });
+  const maxP = next.reduce((m,i)=>Math.max(m, w.hourly.precipitation_probability[i]??0), 0);
+  const raining = (w.current.precipitation||0) > 0 && isWet(w.current.weather_code);
+  const first = next.find(i => (w.hourly.precipitation_probability[i]??0) >= RAIN_YES);
+  let rainWhenK='Lloverá', rainWhen, rainIn=null;
+  if(raining){
+    rainWhenK = isSnow(w.current.weather_code)?'Nieva':'Llueve';
+    rainWhen = 'ahora mismo';
+  }else if(first!=null){
+    const end = ht[first], start = end-3600e3;
+    rainWhenK = isSnow(w.hourly.weather_code[first])?'Nevará':'Lloverá';
+    rainWhen = `entre las ${new Date(start).getUTCHours()} y las ${new Date(end).getUTCHours()} h`;
+    const mins = Math.round((start-now)/60000);
+    rainIn = mins<=0 ? 'menos de 1 h' : mins<60 ? `unos ${Math.max(5,Math.round(mins/5)*5)} min`
+           : `unas ${Math.round(mins/60)} h`;
+    if(rainIn==='unas 1 h') rainIn='1 h aprox.';
+  }else{
+    rainWhenK='¿Lloverá?'; rainWhen = maxP>=RAIN_MAYBE ? 'poco probable' : 'no se espera';
+  }
+
+  // consejo
+  let advice, umbrella;
+  if(raining || maxP>=RAIN_YES){ advice='Hay que coger paraguas'; umbrella=true; }
+  else if(maxP>=RAIN_MAYBE){ advice='Por si acaso, lleva paraguas'; umbrella=true; }
+  else { advice='No hace falta paraguas'; umbrella=false; }
+
+  const feels = Math.round(w.current.apparent_temperature)+0;   // +0 evita "-0"
+  const temp  = Math.round(w.current.temperature_2m)+0;
+  const th = thermal(feels);
+  const s = sky(w.current.weather_code);
+  // icono: de noche luna aunque la API diga is_day (franja definida por el usuario)
+  const dayIcon = period!=='La noche está' && w.current.is_day!==0;
+  return { th, feels, temp, period, skyTxt: s[gender], icon: icon(w.current.weather_code, dayIcon),
+           dawnK, dawnV, maxP, rainWhenK, rainWhen, rainIn, advice, umbrella };
+}
+
+/* =====================================================================
+   PINTAR
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const state = { w:null, place:null, fallback:false, fetchedAt:0, busy:false };
+
+function render(){
+  if(!state.w) return;
+  const a = analyse(state.w);
+  document.body.style.setProperty('--bg', a.th.c);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', a.th.c);
+  $('place').textContent = (state.place||'—').toLocaleUpperCase('es-ES');
+  $('link').textContent = a.th.link;
+  $('verdict').textContent = a.th.t;
+  $('verdict').classList.toggle('long', a.th.t.length>7 && a.th.t.length<=9);
+  $('verdict').classList.toggle('xl', a.th.t.length>9);
+  const deg = n => String(n).replace('-','\u2212')+'°';            // signo menos tipográfico
+  $('feels').textContent = deg(a.feels);
+  $('temp').textContent = deg(a.temp);
+  $('period').textContent = a.period;
+  $('skyTxt').textContent = a.skyTxt;
+  $('skyIco').innerHTML = a.icon;
+  $('dawnK').innerHTML = a.dawnK;
+  $('dawnV').textContent = a.dawnV;
+  $('rainP').textContent = 'hasta ' + a.maxP + ' %';
+  $('rainWhenK').textContent = a.rainWhenK;
+  $('rainWhen').textContent = a.rainWhen;
+  $('rainInRow').hidden = !a.rainIn;
+  $('rainIn').textContent = a.rainIn||'';
+  $('advice').innerHTML = (a.umbrella?UMBRELLA:NO_UMBRELLA) + `<span>${a.advice}</span>`;
+  const t = new Date(state.fetchedAt);
+  $('upd').textContent = 'Actualizado a las ' + pad(t.getHours())+':'+pad(t.getMinutes());
+  $('notice').hidden = !state.fallback;
+  $('notice').textContent = 'Sin acceso a la ubicación: se muestra Madrid centro. Actívala para ver tu zona.';
+  $('loading').hidden = true; $('main').hidden = false;
+  requestAnimationFrame(()=>document.body.classList.add('ready'));   // sin fundido en la primera pintura
+}
+
+async function update(){
+  if(state.busy) return;
+  state.busy = true; $('refresh').classList.add('spin');
+  try{
+    let pos = await getPosition();
+    state.fallback = !pos;
+    if(!pos) pos = FALLBACK;
+    if(state.fallback) state.place = FALLBACK.name;
+    else { $('loading').textContent='Consultando el tiempo…'; }
+    const [w, name] = await Promise.all([ getWeather(pos), state.fallback ? null : placeName(pos) ]);
+    if(!state.fallback) state.place = name || 'TU ZONA';
+    state.w = w; state.fetchedAt = Date.now();
+    store.set('mt_last', {w, place:state.place, fallback:state.fallback, fetchedAt:state.fetchedAt});
+    render();
+  }catch(e){
+    if(state.w){ render(); }
+    else{
+      $('loading').innerHTML = '<div class="err">No se ha podido consultar el tiempo.<br>Comprueba la conexión y pulsa ↻.</div>';
+    }
+  }finally{
+    state.busy = false; $('refresh').classList.remove('spin');
+  }
+}
+
+/* arranque */
+(function init(){
+  const last = store.get('mt_last');
+  if(last && Date.now()-last.fetchedAt < 3*3600e3){      // muestra lo último mientras actualiza
+    Object.assign(state, {w:last.w, place:last.place, fallback:last.fallback, fetchedAt:last.fetchedAt});
+    render();
+  }
+  $('refresh').onclick = update;
+  update();
+  setInterval(render, 30*1000);                            // las franjas cambian a su hora
+  setInterval(()=>{ if(!document.hidden) update(); }, REFRESH_MS);
+  document.addEventListener('visibilitychange', ()=>{
+    if(!document.hidden && Date.now()-state.fetchedAt > 10*60*1000) update();
+  });
+})();
+</script>
+</body>
+</html>

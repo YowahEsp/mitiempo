@@ -1,0 +1,9 @@
+# M¡❄️☀️t¡3mp○
+
+El tiempo donde estás, de un vistazo: sensación térmica con la escala y los colores de *El tiempo en puntos de Madrid*, estado del cielo (día, tarde, noche), amanecer y aviso de paraguas.
+
+- Ubicación: GPS del dispositivo (si no hay permiso, Madrid centro).
+- Previsión: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
+- Nombre del lugar: [Nominatim](https://nominatim.org/) · © colaboradores de OpenStreetMap.
+
+App: https://yowahesp.github.io/mitiempo/
