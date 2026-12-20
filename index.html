@@ -125,7 +125,7 @@ body.ready .advice{transition:color .6s ease}
 
     <section class="rows">
       <div class="row"><span class="k" id="dawnK">Amaneció</span><span class="v" id="dawnV">—</span></div>
-      <div class="row"><span class="k">Lluvia (próx. 12 h)</span><span class="v" id="rainP">—</span></div>
+      <div class="row"><span class="k" id="rainPK">Prob. de lluvia</span><span class="v" id="rainP">—</span></div>
       <div class="row"><span class="k" id="rainWhenK">Lloverá</span><span class="v" id="rainWhen">—</span></div>
       <div class="row" id="rainInRow"><span class="k">Dentro de</span><span class="v" id="rainIn">—</span></div>
     </section>
@@ -339,6 +339,7 @@ function analyse(w, nowMs){
   // lluvia: cada valor horario de Open-Meteo resume la hora ANTERIOR (p. ej. 23:00 = de 22 a 23 h)
   const next=[];
   ht.forEach((t,i)=>{ if(t>now && t<=now+RAIN_HOURS*3600e3) next.push(i); });
+  const rainUntil = next.length ? hhmm(ht[next[next.length-1]]) : null;   // fin de la ventana (p. ej. 05:00)
   const maxP = next.reduce((m,i)=>Math.max(m, w.hourly.precipitation_probability[i]??0), 0);
   const raining = (w.current.precipitation||0) > 0 && isWet(w.current.weather_code);
   const first = next.find(i => (w.hourly.precipitation_probability[i]??0) >= RAIN_YES);
@@ -371,7 +372,7 @@ function analyse(w, nowMs){
   // icono: de noche luna aunque la API diga is_day (franja definida por el usuario)
   const dayIcon = period!=='La noche está' && w.current.is_day!==0;
   return { th, feels, temp, period, skyTxt: s[gender], icon: icon(w.current.weather_code, dayIcon),
-           dawnK, dawnV, maxP, rainWhenK, rainWhen, rainIn, advice, umbrella };
+           dawnK, dawnV, maxP, rainUntil, rainWhenK, rainWhen, rainIn, advice, umbrella };
 }
 
 /* =====================================================================
@@ -398,7 +399,8 @@ function render(){
   $('skyIco').innerHTML = a.icon;
   $('dawnK').innerHTML = a.dawnK;
   $('dawnV').textContent = a.dawnV;
-  $('rainP').textContent = 'hasta ' + a.maxP + ' %';
+  $('rainPK').textContent = a.rainUntil ? `Prob. de lluvia hasta las ${a.rainUntil}` : 'Prob. de lluvia';
+  $('rainP').textContent = a.maxP + ' %';
   $('rainWhenK').textContent = a.rainWhenK;
   $('rainWhen').textContent = a.rainWhen;
   $('rainInRow').hidden = !a.rainIn;
