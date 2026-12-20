@@ -7,3 +7,5 @@ El tiempo donde estás, de un vistazo: sensación térmica con la escala y los c
 - Nombre del lugar: [Nominatim](https://nominatim.org/) · © colaboradores de OpenStreetMap.
 
 App: https://yowahesp.github.io/mitiempo/
+
+Tipografía: [Poppins](https://github.com/itfoundry/Poppins) (SIL Open Font License, ver `fonts/OFL.txt`), alojada en el propio repositorio.
