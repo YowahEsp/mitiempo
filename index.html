@@ -154,7 +154,13 @@ const NET_MS = 10*1000;       // espera a la ubicación por redes
 const GPS_MS = 60*1000;       // espera al GPS
 const SHOW_MS = 5*1000;       // si aún no hay ubicación, se enseña ya el tiempo y se sigue buscando
 const FETCH_MS = 15*1000;     // espera máxima a cada servidor
-const MOVE_KM = 1;            // nuevo nombre de lugar solo si te mueves más de esto
+const GOOD_M = 300;           // precisión suficiente; si es peor, se afina con el GPS
+const COARSE_M = 1000;        // a partir de aquí se avisa de que la ubicación es aproximada
+const NAME_KM = 0.25;         // nuevo nombre de lugar si te mueves más de esto
+const NAME_MAX_KM = 1;        // si falla el servidor de nombres, el último nombre solo vale hasta aquí
+const MOVE_KM = 0.5;          // con la app abierta, se actualiza si te mueves más de esto
+const MOVE_MS = 2*60*1000;    // cada cuánto se comprueba si te has movido
+const STALE_MS = 10*60*1000;  // datos viejos: se renuevan aunque aún no haya ubicación
 const DAWN_END_H = 9;         // "Amanece" hasta las 9:00, luego "Amaneció"
 const AFTERNOON_H = 15;       // desde las 15:00 "La tarde está"
 
@@ -258,30 +264,36 @@ function km(a,b){
   const h=Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLon/2)**2;
   return 2*R*Math.asin(Math.sqrt(h));
 }
-/* Ubicación. Primero la rápida (redes); si no llega, el receptor GPS, que en frío puede tardar.
+/* Ubicación. Primero la rápida (redes); si no llega o es poco precisa, el receptor GPS, que en frío puede tardar.
    Devuelve {pos} o {err}: 0 = no existe, 1 = sin permiso, 2 = no disponible, 3 = sin respuesta a tiempo.
    Hay navegadores que no contestan nunca (ni posición ni error): por eso cada intento lleva su propio límite.
-   Si la posición llega cuando ya nos habíamos rendido, se usa igualmente (onLate). */
-function getPosition(onLate){
+   Tras la primera respuesta, solo se avisa (onBetter) de otra posición si es MÁS precisa que la que ya había.
+   fresh = pedida con ↻: no se aceptan posiciones guardadas por el navegador. */
+function getPosition(onBetter, fresh){
   return new Promise(res=>{
     if(!('geolocation' in navigator)) return res({err:0});
-    let ended=false;
+    let ended=false, best=null;
     const end = r => { if(!ended){ ended=true; res(r); } };
-    const ask = (high, ms, onFail) => {
+    const got = p => {
+      const pos={lat:p.coords.latitude, lon:p.coords.longitude, acc:p.coords.accuracy||0};
+      if(best && pos.acc>=best.acc) return;
+      best=pos;
+      store.set('mt_pos',{...pos, at:Date.now()});
+      if(ended) onBetter(pos); else end({pos});
+    };
+    const ask = (high, ms, onFail, onOk) => {
       let failed=false;
       const fail = code => { if(!failed){ failed=true; clearTimeout(guard); if(!ended) onFail(code); } };
       const guard = setTimeout(()=>fail(3), ms+2000);
       navigator.geolocation.getCurrentPosition(p=>{
-        clearTimeout(guard); failed=true;
-        const pos={lat:p.coords.latitude, lon:p.coords.longitude};
-        store.set('mt_pos',{...pos, at:Date.now()});
-        if(ended) onLate(pos); else end({pos});
-      }, e=>fail(e.code), {enableHighAccuracy:high, timeout:ms, maximumAge:5*60*1000});
+        const late=failed; clearTimeout(guard); failed=true;
+        got(p); if(onOk && !late) onOk();
+      }, e=>fail(e.code), {enableHighAccuracy:high, timeout:ms, maximumAge:fresh?0:60*1000});
     };
     ask(false, NET_MS, code => {
       if(code===1) return end({err:1});
       ask(true, GPS_MS, code2 => end({err:code2}));
-    });
+    }, () => { if(best.acc>GOOD_M) ask(true, GPS_MS, ()=>{}); });
   });
 }
 /* Qué decir cuando no hay ubicación */
@@ -293,22 +305,36 @@ function locationNotice(err, lastAt){
   }
   const why = err===1 ? 'Ubicación bloqueada. Revisa que esté activada en el dispositivo y permitida para el navegador y para esta página; luego pulsa ↻.'
             : err===0 ? 'Este navegador no ofrece la ubicación.'
-            : 'No llega señal de ubicación. Acércate a una ventana o activa el wifi y pulsa ↻.';
+            : 'No llega señal de ubicación. Comprueba que la ubicación del dispositivo esté activada; si lo está, acércate a una ventana y pulsa ↻.';
   return why + ' Mientras tanto, se muestra Madrid centro.';
+}
+function coarseNotice(acc){
+  return acc>COARSE_M ? `Ubicación aproximada (± ${Math.round(acc/1000)} km): el lugar puede no ser exacto.` : '';
 }
 /* fetch con límite de tiempo, para no quedarse esperando a un servidor */
 function fetchT(url, opt={}){
   const c = new AbortController(), t = setTimeout(()=>c.abort(), FETCH_MS);
   return fetch(url,{...opt, signal:c.signal}).finally(()=>clearTimeout(t));
 }
+/* Distritos de Madrid: se reconocen por su nombre, venga con la etiqueta que venga (distrito, barrio…) */
+const plain = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  .replace(/^distrito (de )?/,'').replace(/\s*[-–]\s*/g,'-').trim();
+const MADRID = new Set(['Centro','Arganzuela','Retiro','Salamanca','Chamartín','Tetuán','Chamberí','Fuencarral-El Pardo',
+  'Moncloa-Aravaca','Latina','Carabanchel','Usera','Puente de Vallecas','Moratalaz','Ciudad Lineal','Hortaleza','Villaverde',
+  'Villa de Vallecas','Vicálvaro','San Blas-Canillejas','Barajas'].map(plain));
 /* Distrito (en Madrid: Tetuán, Chamberí…) y, si no hay, barrio, pueblo o ciudad */
 function pickPlace(a){
   if(!a) return null;
+  if([a.city,a.town,a.municipality].some(x=>x && plain(x)==='madrid')){
+    const d = Object.values(a).find(v=>MADRID.has(plain(v)));
+    if(d) return d.replace(/^distrito (de )?/i,'');
+  }
   return a.city_district||a.borough||a.suburb||a.town||a.village||a.city||a.municipality||a.county||null;
 }
 async function placeName(pos){
-  const cached = store.get('mt_place');
-  if(cached && km(cached,pos) < MOVE_KM) return cached.name;
+  const cached = store.get('mt_place2');
+  const away = cached ? km(cached,pos) : Infinity;
+  if(away < NAME_KM) return cached.name;
   // Nominatim: solo cuando el usuario abre/actualiza la app y se ha movido; resultado en caché
   const lat=pos.lat.toFixed(3), lon=pos.lon.toFixed(3);                // ~100 m, suficiente para el distrito
   const url=`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1&accept-language=es`;
@@ -317,9 +343,9 @@ async function placeName(pos){
     if(!r.ok) throw new Error(r.status);
     const j = await r.json();
     const name = pickPlace(j.address);
-    if(name){ store.set('mt_place',{lat:pos.lat,lon:pos.lon,name}); return name; }
+    if(name){ store.set('mt_place2',{lat:pos.lat,lon:pos.lon,name}); return name; }
   }catch(e){}
-  return cached ? cached.name : null;
+  return away < NAME_MAX_KM ? cached.name : null;            // lejos, mejor "TU ZONA" que un nombre equivocado
 }
 
 /* =====================================================================
@@ -419,7 +445,7 @@ function analyse(w, nowMs){
    PINTAR
    ===================================================================== */
 const $ = id => document.getElementById(id);
-const state = { w:null, place:null, fallback:false, notice:'', fetchedAt:0, busy:false, run:0, shown:0 };
+const state = { w:null, pos:null, place:null, fallback:false, notice:'', fetchedAt:0, busy:false, run:0, shown:0 };
 
 function render(){
   if(!state.w) return;
@@ -457,7 +483,7 @@ function render(){
 /* Consulta el tiempo de una posición y lo pinta. Sin posición: la última conocida o Madrid centro */
 async function show(pos, err){
   const turn = ++state.shown;                              // solo pinta la petición más reciente
-  let notice = '', fallback = false;
+  let notice = pos ? coarseNotice(pos.acc) : '', fallback = false;
   if(!pos){
     const last = store.get('mt_pos');
     const usable = err!==0 && err!==1 && last && Date.now()-last.at < LAST_POS_MS;   // sin permiso no se usa
@@ -467,7 +493,7 @@ async function show(pos, err){
   }
   const [w, name] = await Promise.all([ getWeather(pos), fallback ? FALLBACK.name : placeName(pos) ]);
   if(turn!==state.shown) return;
-  Object.assign(state, {w, place:name||'TU ZONA', fallback, notice, fetchedAt:Date.now()});
+  Object.assign(state, {w, pos:fallback?null:pos, place:name||'TU ZONA', fallback, notice, fetchedAt:Date.now()});
   if(err!=='buscando') store.set('mt_last', {w, place:state.place, fallback, notice, fetchedAt:state.fetchedAt});
   render();
 }
@@ -478,26 +504,38 @@ async function update(force){
   state.busy = true; $('refresh').classList.add('spin');
   const early = setTimeout(()=>{
     if(!alive()) return;
-    if(state.w){                                           // ya hay algo en pantalla: solo se avisa
+    if(state.w && Date.now()-state.fetchedAt < STALE_MS){  // ya hay algo reciente en pantalla: solo se avisa
       if(state.fallback){ state.notice = locationNotice('buscando', null); render(); }
     }else show(null,'buscando').catch(()=>{});
   }, SHOW_MS);
   try{
-    const {pos, err} = await getPosition(late=>{ if(alive()) show(late).catch(()=>{}); });
+    const {pos, err} = await getPosition(better=>{ if(alive()) show(better).catch(()=>{}); }, force===true);
     clearTimeout(early);
     if(!alive()) return;
     if(!state.w) $('loading').textContent='Consultando el tiempo…';
     await show(pos, err);
   }catch(e){
     if(!alive()) return;
-    if(state.w){ render(); }
-    else{
+    if(state.w){
+      const t = new Date(state.fetchedAt);
+      state.notice = `No se ha podido actualizar: estos datos son de ${las(pad(t.getHours())+':'+pad(t.getMinutes()))}. Comprueba la conexión y pulsa ↻.`;
+      render();
+    }else{
       $('loading').innerHTML = '<div class="err">No se ha podido consultar el tiempo.<br>Comprueba la conexión y pulsa ↻.</div>';
     }
   }finally{
     clearTimeout(early);
     if(alive()){ state.busy = false; $('refresh').classList.remove('spin'); }
   }
+}
+
+/* Con la app abierta: si te has movido, se actualiza sin esperar a los 15 minutos */
+function checkMove(){
+  if(document.hidden || state.busy || !state.pos) return;
+  navigator.geolocation.getCurrentPosition(p=>{
+    const here = {lat:p.coords.latitude, lon:p.coords.longitude};
+    if(!state.busy && state.pos && p.coords.accuracy<=GOOD_M && km(state.pos,here)>MOVE_KM) update();
+  }, ()=>{}, {enableHighAccuracy:false, timeout:NET_MS, maximumAge:30*1000});
 }
 
 /* arranque */
@@ -511,9 +549,13 @@ async function update(force){
   update();
   setInterval(render, 30*1000);                            // las franjas cambian a su hora
   setInterval(()=>{ if(!document.hidden) update(); }, REFRESH_MS);
+  setInterval(checkMove, MOVE_MS);
   document.addEventListener('visibilitychange', ()=>{
-    if(!document.hidden && Date.now()-state.fetchedAt > 10*60*1000) update();
+    if(!document.hidden && Date.now()-state.fetchedAt > MOVE_MS) update();
   });
+  if(navigator.permissions) navigator.permissions.query({name:'geolocation'}).then(s=>{
+    s.onchange = () => { if(s.state==='granted' && !state.busy) update(true); };   // permiso dado después, en los ajustes
+  }).catch(()=>{});
 })();
 </script>
 </body>
