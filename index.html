@@ -317,8 +317,9 @@ function fetchT(url, opt={}){
   return fetch(url,{...opt, signal:c.signal}).finally(()=>clearTimeout(t));
 }
 /* Distritos de Madrid: se reconocen por su nombre, venga con la etiqueta que venga (distrito, barrio…) */
+const DISTRICT_WORD = /^(distrito|districte) (de |del |municipal )?/i;   // "Distrito Centro", "Districte de Llevant"
 const plain = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
-  .replace(/^distrito (de )?/,'').replace(/\s*[-–]\s*/g,'-').trim();
+  .replace(DISTRICT_WORD,'').replace(/\s*[-–]\s*/g,'-').trim();
 const MADRID = new Set(['Centro','Arganzuela','Retiro','Salamanca','Chamartín','Tetuán','Chamberí','Fuencarral-El Pardo',
   'Moncloa-Aravaca','Latina','Carabanchel','Usera','Puente de Vallecas','Moratalaz','Ciudad Lineal','Hortaleza','Villaverde',
   'Villa de Vallecas','Vicálvaro','San Blas-Canillejas','Barajas'].map(plain));
@@ -331,8 +332,22 @@ const BIG = new Set(['Madrid','Barcelona','Valencia/València','Zaragoza','Sevil
   'Alcalá de Henares'].flatMap(x=>x.split('/')).map(x=>plain(x.replace(/’/g,"'"))));
 const isBig = n => !!n && String(n).split('/').some(x=>BIG.has(plain(x.replace(/’/g,"'"))));
 const firstName = n => String(n).split(/\s*\/\s*/)[0];               // "Alicante / Alacant" -> "Alicante"
-/* Un distrito que solo es un número ("Distrito 3", "IV") no dice dónde estás: mejor la ciudad */
-const onlyNumber = n => /^(\d+|[ivx]+)([ºª.]|\s|$)/i.test(plain(n)) && plain(n).length<6;
+/* Un distrito que solo es un número ("Distrito 3", "Districte I") no dice dónde estás: mejor la ciudad */
+const onlyNumber = n => /^(n[ºo.]*\s*)?(\d+|[ivx]+)[ºª.]?$/.test(plain(n));
+/* Comprobado con respuestas reales de Nominatim (30-12-2026):
+   - el distrito viene en city_district o borough; suburb suele ser un BARRIO (Pamplona, Valladolid, Almería…),
+     salvo en estas ciudades, donde es el distrito
+   - en Las Palmas, city_district trae barrios (Vegueta, Guanarteme), no los cinco distritos
+   - en Galicia, hamlet es un "lugar" suelto incluso en pleno centro (Vigo, A Coruña, Lugo, Ourense…) */
+const SUBURB_IS_DISTRICT = new Set(['barcelona','sevilla','valencia']);
+const NO_DISTRICTS = new Set(['las palmas de gran canaria']);
+function district(a, city){
+  const c = plain(firstName(city));
+  if(NO_DISTRICTS.has(c)) return null;
+  const d = a.city_district||a.borough||(SUBURB_IS_DISTRICT.has(c)?a.suburb:null);
+  if(!d || onlyNumber(d) || (plain(d)+' ').startsWith(c+' ')) return null;       // "Gijón", "Cartagena Casco": es la ciudad
+  return firstName(d).replace(DISTRICT_WORD,'');
+}
 /* Qué nombre se enseña:
    - ciudades de más de 200.000 habitantes: el distrito; si no se sabe con seguridad, la ciudad. Nunca un barrio
    - las demás: el nombre de la ciudad
@@ -343,21 +358,18 @@ function pickPlace(a){
   const city = [a.city,a.town,a.municipality].find(isBig);
   if(spain && city && plain(firstName(city))==='madrid'){
     const d = Object.values(a).find(v=>MADRID.has(plain(v)));
-    return d ? d.replace(/^distrito (de )?/i,'') : 'Madrid';
+    return d ? d.replace(DISTRICT_WORD,'') : 'Madrid';
   }
-  const urban = a.city_district||a.borough||a.suburb||a.quarter||a.neighbourhood;
-  const village = [a.village, a.town, urban?null:a.hamlet].find(x=>x && !isBig(x));
+  const big = spain && city, urban = a.city_district||a.borough||a.suburb||a.quarter||a.neighbourhood;
+  const hamlet = big || urban || a['ISO3166-2-lvl4']==='ES-GA' ? null : a.hamlet;
+  const village = [a.village, a.town, hamlet].find(x=>x && !(spain && isBig(x)));
   if(village) return firstName(village);
-  if(spain && city){
-    // En España el distrito es city_district/borough, o suburb cuando dentro hay un barrio (quarter/neighbourhood)
-    const d = a.city_district||a.borough||((a.quarter||a.neighbourhood)&&a.suburb);
-    return d && !onlyNumber(d) ? firstName(d) : firstName(city);
-  }
-  const n = a.city||a.municipality||a.county;
+  if(big) return district(a, city) || firstName(city).replace(/^l'/,"L'");
+  const n = a.city||a.municipality||a.hamlet||a.county;
   return n ? firstName(n) : null;
 }
 async function placeName(pos){
-  const cached = store.get('mt_place3');
+  const cached = store.get('mt_place4');
   const away = cached ? km(cached,pos) : Infinity;
   if(away < NAME_KM) return cached.name;
   // Nominatim: solo cuando el usuario abre/actualiza la app y se ha movido; resultado en caché
@@ -368,7 +380,7 @@ async function placeName(pos){
     if(!r.ok) throw new Error(r.status);
     const j = await r.json();
     const name = pickPlace(j.address);
-    if(name){ store.set('mt_place3',{lat:pos.lat,lon:pos.lon,name}); return name; }
+    if(name){ store.set('mt_place4',{lat:pos.lat,lon:pos.lon,name}); return name; }
   }catch(e){}
   return away < NAME_MAX_KM ? cached.name : null;            // lejos, mejor "TU ZONA" que un nombre equivocado
 }
