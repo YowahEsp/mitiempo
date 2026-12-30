@@ -160,7 +160,7 @@ const AFTERNOON_H = 15;       // desde las 15:00 "La tarde está"
 
 /* Escala heredada de El_Tiempo_en_puntos_de_Madrid (sensación térmica) */
 function thermal(f){
-  if(f<0)   return {t:'MUY FRÍO',    c:'#4f7cff', link:'hace'};
+  if(f<0)   return {t:'MUCHO FRÍO',  c:'#4f7cff', link:'hace'};
   if(f<10)  return {t:'FRÍO',        c:'#5ec8ff', link:'hace'};
   if(f<15)  return {t:'FRESCO',      c:'#3ddc97', link:'hace'};
   if(f<24)  return {t:'AGRADABLE',   c:'#8fe388', link:'el tiempo es'};
@@ -226,6 +226,7 @@ const pad = n => String(n).padStart(2,'0');
 const L = s => Date.parse(s+'Z');                                   // cadena local -> ms
 const localNow = off => Date.now() + off*1000;                       // ahora, en ms locales
 const hhmm = ms => { const d=new Date(ms); return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes()); };
+const las = h => (parseInt(h,10)===1?'la ':'las ')+h;                     // "la 1", "las 2"; también "la 01:15"
 const dayKey = ms => new Date(ms).toISOString().slice(0,10);
 function tzOffsetSec(tz, date){
   try{
@@ -389,7 +390,7 @@ function analyse(w, nowMs){
   }else if(first!=null){
     const end = ht[first], start = end-3600e3;
     rainWhenK = isSnow(w.hourly.weather_code[first])?'Nevará':'Lloverá';
-    rainWhen = `entre las ${new Date(start).getUTCHours()} y las ${new Date(end).getUTCHours()} h`;
+    rainWhen = `entre ${las(new Date(start).getUTCHours())} y ${las(new Date(end).getUTCHours())} h`;
     const mins = Math.round((start-now)/60000);
     rainIn = mins<=0 ? 'menos de 1 h' : mins<60 ? `unos ${Math.max(5,Math.round(mins/5)*5)} min`
            : `unas ${Math.round(mins/60)} h`;
@@ -438,7 +439,7 @@ function render(){
   $('skyIco').innerHTML = a.icon;
   $('dawnK').innerHTML = a.dawnK;
   $('dawnV').textContent = a.dawnV;
-  $('rainPK').textContent = a.rainUntil ? `Prob. de lluvia hasta las ${a.rainUntil}` : 'Prob. de lluvia';
+  $('rainPK').textContent = a.rainUntil ? `Prob. de lluvia hasta ${las(a.rainUntil)}` : 'Prob. de lluvia';
   $('rainP').textContent = a.maxP + ' %';
   $('rainWhenK').textContent = a.rainWhenK;
   $('rainWhen').textContent = a.rainWhen;
@@ -446,7 +447,7 @@ function render(){
   $('rainIn').textContent = a.rainIn||'';
   $('advice').innerHTML = (a.umbrella?UMBRELLA:NO_UMBRELLA) + `<span>${a.advice}</span>`;
   const t = new Date(state.fetchedAt);
-  $('upd').textContent = 'Actualizado a las ' + pad(t.getHours())+':'+pad(t.getMinutes());
+  $('upd').textContent = 'Actualizado a ' + las(pad(t.getHours())+':'+pad(t.getMinutes()));
   $('notice').hidden = !state.notice;
   $('notice').textContent = state.notice||'';
   $('loading').hidden = true; $('main').hidden = false;
